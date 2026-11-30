@@ -1,0 +1,6 @@
+# Bellhaven ownership sync — daily schedule.
+# Runs on the same machine as the review app so both share out/bellhaven.db.
+# 06:15 every day. flock skips a run if the previous one is still going.
+# The run only PROPOSES; nothing is written to the CRM until a reviewer approves it.
+# Token lives in a root-readable file, not in the repo or the crontab.
+15 6 * * * cd /opt/bellhaven-sync && CRM_TOKEN="$(cat /etc/bellhaven/crm_token)" /usr/bin/flock -n /tmp/bellhaven-sync.lock /usr/bin/python3 -m pipeline.run >> /var/log/bellhaven-sync.log 2>&1
