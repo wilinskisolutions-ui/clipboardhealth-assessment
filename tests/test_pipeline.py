@@ -105,6 +105,24 @@ class EndToEndTests(unittest.TestCase):
         proposals, results = build_proposals(self.locations, self.crm.list_accounts(), self.crm.list_contacts())
         return store.sync_proposals(self.db, proposals, results)
 
+    def test_reopen_puts_rejected_and_stale_back_to_pending(self):
+        self.run_pipeline()
+        rows = store.all_proposals(self.db)
+        rejected, stale = rows[0]["key"], rows[1]["key"]
+        store.set_status(self.db, rejected, "rejected", comment="no")
+        self.db.execute("UPDATE proposals SET status = 'stale' WHERE key = ?", (stale,))
+        self.db.commit()
+
+        self.assertTrue(store.reopen(self.db, rejected))
+        self.assertTrue(store.reopen(self.db, stale))
+        self.assertEqual(store.get(self.db, rejected)["status"], "pending")
+        self.assertIsNone(store.get(self.db, rejected)["decided_at"])
+        self.assertEqual(store.get(self.db, stale)["status"], "pending")
+
+        store.set_status(self.db, rejected, "applied")
+        self.assertFalse(store.reopen(self.db, rejected))
+        self.assertEqual(store.get(self.db, rejected)["status"], "applied")
+
     def test_rerun_does_not_repropose_decided_items(self):
         first = self.run_pipeline()
         self.assertEqual(first["new"], 29)

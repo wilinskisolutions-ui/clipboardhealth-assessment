@@ -104,3 +104,13 @@ def set_status(db, key, status, comment=None, result=None, error=None):
                " result = COALESCE(?, result), error = ? WHERE key = ?",
                (status, now(), comment, json.dumps(result) if result is not None else None, error, key))
     db.commit()
+
+
+def reopen(db, key):
+    """Put a rejected or stale proposal back to pending. Does not touch the CRM."""
+    cur = db.execute(
+        "UPDATE proposals SET status = 'pending', decided_at = NULL, error = NULL "
+        "WHERE key = ? AND status IN ('rejected', 'stale')",
+        (key,))
+    db.commit()
+    return cur.rowcount == 1

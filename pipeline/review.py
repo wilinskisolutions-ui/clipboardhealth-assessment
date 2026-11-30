@@ -50,6 +50,7 @@ ul.ev { margin:6px 0; padding-left:18px; color:#344054; } ul.ev li { margin-bott
 .actions input[type=text] { flex:1; min-width:180px; padding:7px 9px; border:1px solid var(--line); border-radius:6px; }
 button { border:0; border-radius:6px; padding:8px 16px; font-weight:600; cursor:pointer; color:#fff; }
 .approve { background:var(--ok); } .reject { background:var(--bad); } .run { background:#fff; color:var(--accent); }
+.undo { background:#fff; color:var(--ink); border:1px solid var(--line); }
 .small { font-size:12px; color:var(--muted); } a { color:#175cd3; }
 .err { background:#fffaeb; border-left:3px solid var(--warn); padding:8px 10px; margin-top:8px; }
 """
@@ -116,6 +117,10 @@ def render_card(row):
             <input type="text" name="comment" placeholder="Optional note (why)">
             <button class="approve" name="action" value="approve">Approve &amp; write to CRM</button>
             <button class="reject" name="action" value="reject">Reject</button></form>""")
+    if status in ("rejected", "stale"):
+        out.append(f"""<form method="post" action="/decide" class="actions">
+            <input type="hidden" name="key" value="{esc(row['key'])}">
+            <button class="undo" name="action" value="undo">Undo to pending</button></form>""")
     out.append("</div>")
     return "".join(out)
 
@@ -182,7 +187,13 @@ class Handler(BaseHTTPRequestHandler):
         key, action, comment = form.get("key"), form.get("action"), form.get("comment") or None
         with store.connect() as db:
             row = store.get(db, key)
-            if row is None or row["status"] not in ("pending", "failed"):
+            if row is None:
+                return self._redirect("/?f=all&msg=" + urllib.parse.quote("Already decided or unknown proposal"))
+            if action == "undo":
+                if store.reopen(db, key):
+                    return self._redirect("/?f=pending")
+                return self._redirect("/?f=all&msg=" + urllib.parse.quote("Only rejected or stale proposals can be undone"))
+            if row["status"] not in ("pending", "failed"):
                 return self._redirect("/?f=all&msg=" + urllib.parse.quote("Already decided or unknown proposal"))
             if action == "reject":
                 store.set_status(db, key, "rejected", comment=comment)
