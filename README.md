@@ -9,7 +9,7 @@ Python 3.9+ standard library only. No dependencies, no LLM calls in the pipeline
 ## Run it
 
 ```bash
-export CRM_TOKEN=bh_...            # your CRM sandbox token (never committed)
+export CRM_TOKEN=bh_...            # your CRM sandbox token (never committed). PowerShell: $env:CRM_TOKEN = "bh_..."
 python3 -m pipeline.run            # scrape + match + queue proposals (read-only against the CRM)
 python3 -m pipeline.review         # review app at http://localhost:8000
 python3 -m pipeline.propose        # optional: dry run, prints every proposal with evidence
@@ -45,7 +45,8 @@ CRM API (read) ────┘                                                  
 | `pipeline/matcher.py` | Matching, classification, CHOW rule, duplicate survivor choice. Read-only. |
 | `pipeline/store.py` | Proposal + decision history; what makes re-runs safe |
 | `pipeline/apply.py` | The **only** code that writes to the CRM; runs on Approve |
-| `pipeline/review.py` | Local review UI |
+| `pipeline/review.py` | Local review UI: approve / reject with a note, undo a rejection, search applied changes |
+| `pipeline/demo_crm.py` | Demo mode: local copy of the pre-fix CRM, no API writes |
 | `docs/data_findings.md` | What exploration turned up, and decisions agreed before building |
 
 ### Matching
@@ -89,22 +90,44 @@ phone matches website › exact street › lowest account id.
 - If the scrape returns almost nothing (site down / layout change), the run aborts instead of flagging every account as missing.
 
 Tested: approving everything and re-running yields 0 new proposals; a rejected proposal is regenerated but skipped.
+"Undo" moves a rejected or stale proposal back to pending (local decision only; it never touches the CRM).
 
 ## Writeup
 
-> Draft. Rewrite in your own words before submitting.
+**Result.** The first run found 29 problems across the 35 website locations; 12 locations already matched cleanly.
+I reviewed and approved all 29, and a re-run against the CRM now returns 35 confident matches and 0 proposals.
 
-**Matching approach.** See above. The key design choice was address first, name second, and only trust a name-only
-match for accounts already linked to Bellhaven. The data has deliberate look-alikes (Carlisle/New Carlisle,
-two Amberly Manors, two Union Squares) that a fuzzy-name matcher would merge.
+| Change | Count |
+|---|---|
+| Name fixes (3 outdated names, 4 spelling variants) | 7 |
+| Duplicates marked Inactive + `duplicate_of_account` | 6 proposals (8 accounts in total across Owosso, Port Clinton, Erie, Monroe, Kettering) |
+| Re-parented to Bellhaven (no outstanding AR) | 4 (Lima, Zanesville, Findlay, Kettering) |
+| CHOW (revenue + outstanding AR) | 3 (Tiffin and Marietta: new account + link; Sandusky: link to existing Millstone account) |
+| New accounts | 4 (Batavia, Carlisle, Amberly Manor in Hudson OH, Union Square) |
+| Not on website, no successor → Needs Review | 2 (Alliance, Coldwater) |
+| Zip fix / address note | 2 (Portsmouth, Ashtabula) |
+
+**Matching approach.** Address first, name second. A location matches a CRM account when city, state and the
+normalized street agree. Name similarity is only a fallback, and only for accounts already under Bellhaven.
+The data has deliberate look-alikes (Carlisle vs New Carlisle, two Amberly Manors, two Union Squares) that a
+fuzzy-name matcher would merge; each proposal lists the look-alikes it considered and why they were not matched.
+
+**CHOW / billing SOP.** Re-parenting checks billing first. Revenue history AND outstanding AR > 0 → the old account
+stays exactly as it is for billing, a new account is created under Bellhaven, and `chow_current_account` on the old
+account points to it. Otherwise the existing account is re-parented directly (e.g. Lima: $47k revenue, $0 AR).
 
 **Judgment calls.**
-- Alliance and Coldwater: off the website with no successor → Needs Review rather than Inactive or un-parented.
-- Ashtabula: CRM billing street is a PO box; kept it and added the physical address as a note.
-- Sandusky: sold to Millstone with AR outstanding → CHOW link to the existing Millstone account instead of creating a third record.
-- Kettering: three copies, none under Bellhaven, all $0 → survivor by the deterministic rule, re-parented and renamed.
+- Alliance and Coldwater: gone from the website, no successor found → Needs Review, parent kept. Absence from the website isn't proof of a sale.
+- Union Square: same name token and city as a Juniper Point account but a different street → treated as a different facility.
+- Ashtabula: CRM billing street is a PO box, which can be correct for billing → kept, physical address added as a note.
+- Sandusky: sold to Millstone with AR outstanding → linked to the existing Millstone account instead of creating a third record.
+- Kettering: three copies, none under Bellhaven, all $0 → survivor picked by the deterministic rule, then renamed and re-parented.
 
-**How I used AI tools.** _(fill in honestly)_
+**Demo videos.** Both CRM fixes shown in video 1 (Wooster name, Saline zip) were test errors I introduced after the
+real queue was already approved, so there was something to approve on camera. Video 2 was recorded in demo mode
+(original data replayed locally, no CRM writes); a reject never writes to the CRM, it's only recorded so it isn't proposed again.
+
+**How I used AI tools.** _(write this in your own words: which tools, what you directed them to do, and what you checked yourself)_
 
 **What I'd build next.**
 - Hosted review app with reviewer login and an audit log of who approved what.
