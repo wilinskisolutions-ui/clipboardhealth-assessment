@@ -127,7 +127,7 @@ account points to it. Otherwise the existing account is re-parented directly (e.
 real queue was already approved, so there was something to approve on camera. Video 2 was recorded in demo mode
 (original data replayed locally, no CRM writes); a reject never writes to the CRM, it's only recorded so it isn't proposed again.
 
-**How I used AI tools.** _(write this in your own words: which tools, what you directed them to do, and what you checked yourself)_
+**How I used AI tools.** I used Claude Code to explore the data, build the pipeline, review app and tests, and verify the final CRM state, and Cursor to add the Undo and search features. I made the judgment calls myself, such as setting Alliance and Coldwater to Needs Review and keeping Ashtabula's PO box address, and I reviewed every proposal before approving it.
 
 **What I'd build next.**
 - Hosted review app with reviewer login and an audit log of who approved what.
