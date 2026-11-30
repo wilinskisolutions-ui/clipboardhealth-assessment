@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import store
 from .apply import apply_proposal
-from .config import BASE_URL, crm_token
+from .config import BASE_URL, DEMO, crm_token
 from .run import run as run_pipeline
 
 PORT = 8000
@@ -19,6 +19,8 @@ CATEGORY_LABELS = {
     "needs_fix": "Needs fix", "chow": "CHOW", "new_location": "New location",
     "duplicate": "Duplicate", "missing_from_website": "Not on website", "confident_match": "Confident match",
 }
+DEMO_BANNER = ("<div class='demo'><b>DEMO MODE</b> · Using the CRM as it was before any fixes. "
+               "Approve writes to a local copy on this computer only. Nothing is sent to the real CRM.</div>")
 FILTERS = ["pending", "applied", "rejected", "failed", "stale", "all"]
 
 CSS = """
@@ -55,6 +57,7 @@ button { border:0; border-radius:6px; padding:8px 16px; font-weight:600; cursor:
 .search input { flex:1; min-width:180px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
 .search button { background:var(--ink); }
 .small { font-size:12px; color:var(--muted); } a { color:#175cd3; }
+.demo { background:#fef0c7; border:1px solid #f79009; color:#7a2e0e; border-radius:8px; padding:10px 14px; margin-bottom:12px; }
 .err { background:#fffaeb; border-left:3px solid var(--warn); padding:8px 10px; margin-top:8px; }
 """
 
@@ -77,6 +80,8 @@ def matches_query(row, query):
 def crm_link(account_id):
     if not account_id:
         return ""
+    if DEMO:  # demo writes go to a local copy; the real CRM browser would show different data
+        return f"{esc(account_id)} (demo copy)"
     return f'<a href="{BASE_URL}/crm/{crm_token()}/accounts/{esc(account_id)}" target="_blank">{esc(account_id)} ↗</a>'
 
 
@@ -169,11 +174,13 @@ def render_page(db, flt, flash="", query=""):
     else:
         cards = "<p class='meta'>Nothing here.</p>"
     flash_html = f"<div class='err'>{esc(flash)}</div>" if flash else ""
+    crm_browser = ("Demo data: original CRM snapshot, stored locally" if DEMO else
+                   f'<a href="{BASE_URL}/crm/{crm_token()}/accounts" target="_blank">Open CRM browser ↗</a>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Bellhaven Review</title><style>{CSS}</style></head>
 <body><header><h1>Bellhaven ownership review</h1>
 <form method="post" action="/run"><button class="run">Run pipeline now</button></form></header>
-<div class="wrap"><div class="meta">Last run: {run_info} · <a href="{BASE_URL}/crm/{crm_token()}/accounts" target="_blank">Open CRM browser ↗</a></div>
+<div class="wrap">{DEMO_BANNER if DEMO else ""}<div class="meta">Last run: {run_info} · {crm_browser}</div>
 {flash_html}<div class="tabs">{tabs}</div>{search}{cards}</div></body></html>"""
 
 
@@ -243,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     crm_token()  # fail fast if not configured
-    print(f"Review app on http://localhost:{PORT}")
+    print(("DEMO MODE (local copy, nothing sent to the CRM). " if DEMO else "") + f"Review app on http://localhost:{PORT}")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 
 

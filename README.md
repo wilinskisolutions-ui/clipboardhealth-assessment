@@ -18,6 +18,19 @@ python3 -m unittest -v             # offline tests (snapshot data + fake CRM, no
 
 Daily schedule: [`deploy/crontab`](deploy/crontab).
 
+### Demo mode (no CRM writes)
+
+Replays the full review flow against the CRM **as it was before any fixes** (`tests/fixtures`), with live website data.
+Approvals are written to a local file (`out/demo_crm.json`), never to the CRM API. The review app shows a DEMO MODE banner.
+
+```bash
+export BELLHAVEN_DEMO=1            # PowerShell: $env:BELLHAVEN_DEMO = "1"
+python3 -m pipeline.demo_crm --reset
+python3 -m pipeline.run
+python3 -m pipeline.review
+```
+Turn it off by unsetting `BELLHAVEN_DEMO` (PowerShell: `Remove-Item Env:BELLHAVEN_DEMO`).
+
 ## How it works
 
 ```

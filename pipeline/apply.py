@@ -5,7 +5,7 @@ Before writing, it re-reads the account and checks the fields still hold the
 values the proposal was based on. If someone changed the account in the
 meantime, it refuses instead of overwriting their change.
 """
-from . import crm as default_crm
+from .config import crm_client
 
 DISPLAY_ONLY = {"parent", "note"}  # keys in `before` shown to the reviewer but not checked
 
@@ -53,8 +53,9 @@ def _created_id(client, response, fields):
                        "Check the CRM before retrying.")
 
 
-def apply_proposal(proposal, previous_result=None, client=default_crm):
+def apply_proposal(proposal, previous_result=None, client=None):
     """Returns a dict describing what was written. Raises on failure."""
+    client = client or crm_client()
     kind = proposal["kind"]
     changes = proposal["changes"]
 

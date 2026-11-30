@@ -7,15 +7,16 @@ import os
 import sys
 from collections import Counter
 
-from . import crm
+from .config import crm_client
 from .matcher import build_proposals
 from .scraper import scrape_locations
 
 
 def generate():
     locations = scrape_locations()
-    accounts = crm.list_accounts()
-    contacts = crm.list_contacts()
+    client = crm_client()
+    accounts = client.list_accounts()
+    contacts = client.list_contacts()
     # Safety: if the website scrape breaks (layout change, outage), every Bellhaven
     # account would look "missing". Refuse to propose anything in that case.
     if len(locations) < 10:

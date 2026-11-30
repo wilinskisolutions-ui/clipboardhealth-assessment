@@ -14,7 +14,9 @@ import os
 import sqlite3
 from datetime import datetime, timezone
 
-DB_PATH = os.environ.get("BELLHAVEN_DB", os.path.join("out", "bellhaven.db"))
+from .config import DEMO
+
+DB_PATH = os.environ.get("BELLHAVEN_DB", os.path.join("out", "demo.db" if DEMO else "bellhaven.db"))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS proposals (
