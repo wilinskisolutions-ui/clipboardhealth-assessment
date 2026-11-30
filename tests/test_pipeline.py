@@ -11,6 +11,7 @@ import unittest
 from pipeline import store
 from pipeline.apply import StaleProposal, apply_proposal
 from pipeline.matcher import build_proposals
+from pipeline.review import matches_query
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures")
 
@@ -105,6 +106,24 @@ class EndToEndTests(unittest.TestCase):
         proposals, results = build_proposals(self.locations, self.crm.list_accounts(), self.crm.list_contacts())
         return store.sync_proposals(self.db, proposals, results)
 
+    def test_reopen_puts_rejected_and_stale_back_to_pending(self):
+        self.run_pipeline()
+        rows = store.all_proposals(self.db)
+        rejected, stale = rows[0]["key"], rows[1]["key"]
+        store.set_status(self.db, rejected, "rejected", comment="no")
+        self.db.execute("UPDATE proposals SET status = 'stale' WHERE key = ?", (stale,))
+        self.db.commit()
+
+        self.assertTrue(store.reopen(self.db, rejected))
+        self.assertTrue(store.reopen(self.db, stale))
+        self.assertEqual(store.get(self.db, rejected)["status"], "pending")
+        self.assertIsNone(store.get(self.db, rejected)["decided_at"])
+        self.assertEqual(store.get(self.db, stale)["status"], "pending")
+
+        store.set_status(self.db, rejected, "applied")
+        self.assertFalse(store.reopen(self.db, rejected))
+        self.assertEqual(store.get(self.db, rejected)["status"], "applied")
+
     def test_rerun_does_not_repropose_decided_items(self):
         first = self.run_pipeline()
         self.assertEqual(first["new"], 29)
@@ -148,6 +167,31 @@ class EndToEndTests(unittest.TestCase):
         moved = [c for c in self.crm.contacts.values() if c["name"] == "Tricia Lindqvist"][0]
         self.assertEqual(moved["account_id"], "001EGU7BMJ942ZTRE6")
         self.assertEqual(self.crm.get_account("001QU150PM4Z15UA71")["status"], "Inactive")
+
+
+class SearchTests(unittest.TestCase):
+    def row(self, **extra):
+        base = {
+            "title": "CHOW: Bellhaven of Marietta",
+            "account_id": "001A34WFSUYHCRBLFT",
+            "kind": "chow", "category": "chow", "comment": None,
+            "payload": json.dumps({"evidence": ["805 Colegate Dr, Marietta, OH"]}),
+            "result": None,
+        }
+        base.update(extra)
+        return base
+
+    def test_blank_query_matches_everything(self):
+        self.assertTrue(matches_query(self.row(), "  "))
+
+    def test_matches_title_account_and_payload(self):
+        row = self.row()
+        self.assertTrue(matches_query(row, "marietta"))
+        self.assertTrue(matches_query(row, "001A34"))
+        self.assertTrue(matches_query(row, "colegate"))
+
+    def test_miss_stays_hidden(self):
+        self.assertFalse(matches_query(self.row(), "sandusky"))
 
 
 if __name__ == "__main__":

@@ -50,6 +50,10 @@ ul.ev { margin:6px 0; padding-left:18px; color:#344054; } ul.ev li { margin-bott
 .actions input[type=text] { flex:1; min-width:180px; padding:7px 9px; border:1px solid var(--line); border-radius:6px; }
 button { border:0; border-radius:6px; padding:8px 16px; font-weight:600; cursor:pointer; color:#fff; }
 .approve { background:var(--ok); } .reject { background:var(--bad); } .run { background:#fff; color:var(--accent); }
+.undo { background:#fff; color:var(--ink); border:1px solid var(--line); }
+.search { display:flex; gap:8px; align-items:center; margin:2px 0 8px; }
+.search input { flex:1; min-width:180px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+.search button { background:var(--ink); }
 .small { font-size:12px; color:var(--muted); } a { color:#175cd3; }
 .err { background:#fffaeb; border-left:3px solid var(--warn); padding:8px 10px; margin-top:8px; }
 """
@@ -57,6 +61,17 @@ button { border:0; border-radius:6px; padding:8px 16px; font-weight:600; cursor:
 
 def esc(v):
     return html.escape("" if v is None else str(v))
+
+
+def matches_query(row, query):
+    """Case-insensitive substring match across the proposal text shown to the reviewer."""
+    query = (query or "").strip().lower()
+    if not query:
+        return True
+    parts = [row["title"], row["account_id"] or "", row["kind"], row["category"], row["comment"] or "", row["payload"]]
+    if row["result"]:
+        parts.append(row["result"])
+    return query in " ".join(parts).lower()
 
 
 def crm_link(account_id):
@@ -116,14 +131,21 @@ def render_card(row):
             <input type="text" name="comment" placeholder="Optional note (why)">
             <button class="approve" name="action" value="approve">Approve &amp; write to CRM</button>
             <button class="reject" name="action" value="reject">Reject</button></form>""")
+    if status in ("rejected", "stale"):
+        out.append(f"""<form method="post" action="/decide" class="actions">
+            <input type="hidden" name="key" value="{esc(row['key'])}">
+            <button class="undo" name="action" value="undo">Undo to pending</button></form>""")
     out.append("</div>")
     return "".join(out)
 
 
-def render_page(db, flt, flash=""):
+def render_page(db, flt, flash="", query=""):
     rows = store.all_proposals(db)
     counts = Counter(r["status"] for r in rows)
     shown = [r for r in rows if flt == "all" or r["status"] == flt]
+    query = (query or "").strip()
+    if flt == "applied" and query:
+        shown = [r for r in shown if matches_query(r, query)]
     run = store.last_run(db)
     run_info = "never"
     if run:
@@ -132,14 +154,27 @@ def render_page(db, flt, flash=""):
                     f"{s['new']} new, {s['refreshed']} still pending, {s['skipped_decided']} already decided (skipped), {s['stale']} stale")
     tabs = "".join(f"<a class='{'on' if f == flt else ''}' href='/?f={f}'>{f.title()} ({len(rows) if f == 'all' else counts.get(f, 0)})</a>"
                    for f in FILTERS)
-    cards = "".join(render_card(r) for r in shown) or "<p class='meta'>Nothing here.</p>"
+    search = ""
+    if flt == "applied":
+        applied_count = counts.get("applied", 0)
+        hint = f"<div class='small'>Showing {len(shown)} of {applied_count}. <a href='/?f=applied'>Clear</a></div>" if query else ""
+        search = f"""<form class="search" method="get" action="/">
+            <input type="hidden" name="f" value="applied">
+            <input type="search" name="q" value="{esc(query)}" placeholder="Search applied by name, city, or account" autofocus>
+            <button type="submit">Search</button></form>{hint}"""
+    if shown:
+        cards = "".join(render_card(r) for r in shown)
+    elif flt == "applied" and query:
+        cards = f"<p class='meta'>No applied proposals match {esc(query)!r}.</p>"
+    else:
+        cards = "<p class='meta'>Nothing here.</p>"
     flash_html = f"<div class='err'>{esc(flash)}</div>" if flash else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Bellhaven Review</title><style>{CSS}</style></head>
 <body><header><h1>Bellhaven ownership review</h1>
 <form method="post" action="/run"><button class="run">Run pipeline now</button></form></header>
 <div class="wrap"><div class="meta">Last run: {run_info} · <a href="{BASE_URL}/crm/{crm_token()}/accounts" target="_blank">Open CRM browser ↗</a></div>
-{flash_html}<div class="tabs">{tabs}</div>{cards}</div></body></html>"""
+{flash_html}<div class="tabs">{tabs}</div>{search}{cards}</div></body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -162,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
         if flt not in FILTERS:
             flt = "pending"
         with store.connect() as db:
-            self._send(200, render_page(db, flt, q.get("msg", [""])[0]))
+            self._send(200, render_page(db, flt, q.get("msg", [""])[0], q.get("q", [""])[0]))
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
@@ -182,7 +217,13 @@ class Handler(BaseHTTPRequestHandler):
         key, action, comment = form.get("key"), form.get("action"), form.get("comment") or None
         with store.connect() as db:
             row = store.get(db, key)
-            if row is None or row["status"] not in ("pending", "failed"):
+            if row is None:
+                return self._redirect("/?f=all&msg=" + urllib.parse.quote("Already decided or unknown proposal"))
+            if action == "undo":
+                if store.reopen(db, key):
+                    return self._redirect("/?f=pending")
+                return self._redirect("/?f=all&msg=" + urllib.parse.quote("Only rejected or stale proposals can be undone"))
+            if row["status"] not in ("pending", "failed"):
                 return self._redirect("/?f=all&msg=" + urllib.parse.quote("Already decided or unknown proposal"))
             if action == "reject":
                 store.set_status(db, key, "rejected", comment=comment)
