@@ -100,7 +100,7 @@ I reviewed and approved all 29, and a re-run against the CRM now returns 35 conf
 | Change | Count |
 |---|---|
 | Name fixes (3 outdated names, 4 spelling variants) | 7 |
-| Duplicates marked Inactive + `duplicate_of_account` | 6 proposals (8 accounts in total across Owosso, Port Clinton, Erie, Monroe, Kettering) |
+| Duplicates marked Inactive + `duplicate_of_account` | 7 (Owosso 1, Port Clinton 1, Erie 1, Monroe 2, Kettering 2) |
 | Re-parented to Bellhaven (no outstanding AR) | 4 (Lima, Zanesville, Findlay, Kettering) |
 | CHOW (revenue + outstanding AR) | 3 (Tiffin and Marietta: new account + link; Sandusky: link to existing Millstone account) |
 | New accounts | 4 (Batavia, Carlisle, Amberly Manor in Hudson OH, Union Square) |
