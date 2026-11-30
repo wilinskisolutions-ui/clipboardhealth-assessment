@@ -10,6 +10,7 @@ import unittest
 
 from pipeline import store
 from pipeline.apply import StaleProposal, apply_proposal
+from pipeline.config import crm_token
 from pipeline.matcher import build_proposals
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures")
@@ -148,6 +149,28 @@ class EndToEndTests(unittest.TestCase):
         moved = [c for c in self.crm.contacts.values() if c["name"] == "Tricia Lindqvist"][0]
         self.assertEqual(moved["account_id"], "001EGU7BMJ942ZTRE6")
         self.assertEqual(self.crm.get_account("001QU150PM4Z15UA71")["status"], "Inactive")
+
+
+class TokenTests(unittest.TestCase):
+    def tearDown(self):
+        os.environ.pop("CRM_TOKEN", None)
+
+    def test_raw_token(self):
+        os.environ["CRM_TOKEN"] = "bh_exampletoken"
+        self.assertEqual(crm_token(), "bh_exampletoken")
+
+    def test_pasted_export_line(self):
+        os.environ["CRM_TOKEN"] = "export CRM_TOKEN=bh_exampletoken"
+        self.assertEqual(crm_token(), "bh_exampletoken")
+
+    def test_quoted_assignment(self):
+        os.environ["CRM_TOKEN"] = 'export CRM_TOKEN="bh_exampletoken"'
+        self.assertEqual(crm_token(), "bh_exampletoken")
+
+    def test_missing_token_exits(self):
+        os.environ.pop("CRM_TOKEN", None)
+        with self.assertRaises(SystemExit):
+            crm_token()
 
 
 if __name__ == "__main__":
