@@ -16,7 +16,7 @@ FIX = os.path.join(os.path.dirname(__file__), "fixtures")
 
 
 def load(name):
-    with open(os.path.join(FIX, name)) as f:
+    with open(os.path.join(FIX, name), encoding="utf-8") as f:
         return json.load(f)
 
 

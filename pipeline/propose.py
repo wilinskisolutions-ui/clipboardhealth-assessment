@@ -4,6 +4,7 @@
 """
 import json
 import os
+import sys
 from collections import Counter
 
 from . import crm
@@ -24,9 +25,10 @@ def generate():
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles default to cp1252
     locations, proposals, results = generate()
     os.makedirs("out", exist_ok=True)
-    with open("out/proposals.json", "w") as f:
+    with open("out/proposals.json", "w", encoding="utf-8") as f:
         json.dump({"locations": locations, "location_results": results, "proposals": proposals}, f, indent=1)
 
     print(f"{len(locations)} website locations")
